@@ -20,7 +20,7 @@ app.use((err, req, res, next) => {
 });
 
 app.get('/', (req, res) => {
-    res.send('Hello World!');
+    res.send('Hello World!c');
 });
 
 app.use("/api", api);
