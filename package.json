@@ -1,33 +1,36 @@
 {
-  "name": "pwa-hotfix-node",
+  "name": "matwa-backend",
   "version": "1.0.0",
-  "main": "app.js",
+  "description": "Matwa Backend API",
+  "main": "index.js",
   "type": "module",
- "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "nodemon app.js"
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "description": "",
   "dependencies": {
-    "express": "^5.1.0",
-    "mongoose": "^8.15.1",
-    "cors": "^2.8.5",
-    "multer": "^2.0.0",
-    "mongoose-delete": "^1.0.2",
-    "mongodb": "^6.16.0",
-    "jsonwebtoken": "^9.0.2",
-    "path": "^0.12.7",
-    "fs": "^0.0.1-security",
-    "dayjs": "^1.11.13",
     "axios": "^1.9.0",
-    "dotenv": "^16.5.0",
-    "bcryptjs": "^3.0.2"
-    
+    "bcryptjs": "^3.0.2",
+    "cloudinary": "^2.11.0",
+    "cors": "^2.8.5",
+    "dayjs": "^1.11.13",
+    "dotenv": "^16.6.1",
+    "express": "^5.3.0",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "matwa-backend": "file:",
+    "mongoose": "^8.15.1",
+    "mongoose-delete": "^1.0.2",
+    "morgan": "^1.10.1",
+    "multer": "^2.5.0",
+    "nanoid": "^5.1.6",
+    "nodemailer": "^7.0.6",
+    "sharp": "^0.34.3"
   },
-   "devDependencies": {
+  "devDependencies": {
     "nodemon": "^3.1.10"
   }
 }
