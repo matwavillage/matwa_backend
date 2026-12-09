@@ -13,7 +13,7 @@ api.get('/', catchAsync(async (req, res) => {
     const connectionState = mongoose.connection.readyState;
     // 1 means connected
     if (connectionState === 1) {
-        return sendResponse(res, 200, 'Files uploaded successfully!', true, { state: 'connected' }); 
+        return sendResponse(res, 200, 'Files uploaded successfully!sxcscd', true, { state: 'connected' }); 
     } else {
         return sendResponse(res, 500, 'Database not connected', false, { state: 'disconnected' });
     }
