@@ -2,7 +2,7 @@ import express from "express";
 import api from "./routes/api.js";
 import cors from "cors";
 import { sendResponse } from "./utils/sendResponse.js";
-import { assetsUrl, folderName } from "./config/config.js";
+
 import connectDB from "./config/Connectdb.js";
 
 connectDB();
@@ -22,7 +22,7 @@ app.use((err, req, res, next) => {
 app.get('/', (req, res) => {
     res.send('Hello World!');
 });
-app.use(`/${folderName}`, express.static(assetsUrl));
+
 app.use("/api", api);
 
 app.listen(port, () => {
