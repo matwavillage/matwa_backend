@@ -77,5 +77,5 @@ app.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 8000;
 httpServer.listen(PORT, () => {
-  console.log(`Matwa Backend Server is running on port  : ${PORT}`);
+  console.log(`Matwa Backend Server is running on port : ${PORT}`);
 });
