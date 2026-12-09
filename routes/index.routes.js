@@ -24,6 +24,7 @@ const indexRouter = express.Router();
 indexRouter.get("/", async (req, res) => {
   try {
     const connectionState = mongoose.connection.readyState;
+    console.log(connectionState)
     if (connectionState === 1) {
       return sendSuccessResponse(res, "API is running and database is connected! ", {
         state: "connected",
