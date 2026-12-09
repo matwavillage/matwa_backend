@@ -30,7 +30,7 @@ indexRouter.get("/", async (req, res) => {
       });
     }
     return sendErrorResponse(res, 500, "Database not connected", {
-      message: "Database connection is not active",
+      message: "Database connection is not activec",
     });
   } catch (error) {
     return sendErrorResponse(res, 500, "API status error", error);
