@@ -9,11 +9,9 @@ mongoose.connection.on("connected", () => {
 mongoose.connection.on("disconnected", () => {
   console.log("MongoDB Disconnected");
 });
-
 mongoose.connection.on("reconnected", () => {
   console.log("MongoDB Reconnected");
 });
-
 mongoose.connection.on("error", (error) => {
   console.error("MongoDB Error:", error);
 });
