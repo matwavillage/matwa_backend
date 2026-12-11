@@ -520,7 +520,7 @@ export class MemberController {
         { $set: { isDeleted: true } }
       );
 
-      return sendSuccessResponse(res, "Member deleted successfully by admin.");
+      return sendSuccessResponse(res, "Member deleted successfully by admin.s");
     } catch (error) {
       console.error("Admin Delete Member Error:", error.message);
       return sendErrorResponse(res, 500, "Failed to delete member", error);
