@@ -42,16 +42,6 @@ export const UserAuth = async (req, res, next) => {
         return sendForbiddenResponse(res, "This account has been deactivated.", "ACCOUNT_INACTIVE");
       }
 
-      if (user.role === "member" && user.approvalStatus !== "approved") {
-        return sendForbiddenResponse(
-          res,
-          user.approvalStatus === "rejected"
-            ? "Your account registration was rejected by samaj admin."
-            : "Your account is pending approval by a samaj admin.",
-          "APPROVAL_REQUIRED"
-        );
-      }
-
       const userTokenVersion = user.tokenVersion || 0;
       if (
         decoded.tokenVersion !== undefined &&

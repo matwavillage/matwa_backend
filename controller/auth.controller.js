@@ -3,6 +3,12 @@ import jwt from "jsonwebtoken";
 import dotenv from "dotenv";
 import UserModel from "../model/user.model.js";
 import { sendOtpEmail } from "../utils/Email.config.js";
+import {
+  sendFirebasePhoneOtp,
+  verifyFirebasePhoneToken,
+  verifyFirebaseSessionOtp,
+  normalizePhoneForCompare,
+} from "../utils/firebase.config.js";
 import { uploadFile, deleteFileFromCloudinary } from "../middleware/imageupload.js";
 import {
   sendSuccessResponse,
@@ -30,12 +36,29 @@ const formatUserResponse = (user) => ({
   country: user.country || "India",
   isAbroad: Boolean(user.isAbroad),
   role: user.role,
-  approvalStatus: user.approvalStatus,
   profileImage: user.profileImage || "",
-  isEmailVerified: user.isEmailVerified,
+  isMobileVerified: Boolean(user.isMobileVerified),
+  isEmailVerified: Boolean(user.isEmailVerified),
   isActive: user.isActive,
   createdAt: user.createdAt,
 });
+
+const findUserByIdentifier = async (identifier, selectFields = "") => {
+  const raw = String(identifier || "").trim();
+  if (!raw) return null;
+
+  const isEmail = raw.includes("@");
+  const cleanMobile = raw.replace(/[\s-]/g, "");
+  const query = isEmail
+    ? { email: raw.toLowerCase(), isDeleted: false }
+    : {
+      $or: [{ mobileNumber: raw }, { mobileNumber: cleanMobile }],
+      isDeleted: false,
+    };
+
+  const q = UserModel.findOne(query);
+  return selectFields ? q.select(selectFields) : q;
+};
 
 export class AuthController {
   static saltRounds = 10;
@@ -44,13 +67,33 @@ export class AuthController {
     return process.env.JWT_SECRET || "matwa_super_secret_key_change_in_production";
   }
 
+  static generateOtpCode() {
+    return Math.floor(10000 + Math.random() * 90000).toString();
+  }
+
+  static signUserToken(user) {
+    return jwt.sign(
+      {
+        id: user._id,
+        fullName: user.fullName,
+        email: user.email,
+        mobileNumber: user.mobileNumber,
+        role: user.role,
+        tokenVersion: user.tokenVersion || 0,
+      },
+      AuthController.getJwtSecret(),
+      { expiresIn: "30d" }
+    );
+  }
+
   static async register(req, res) {
-    let uploadedImage = null;
     try {
       const fullName = (req.body.fullName || req.body.name || "").trim();
       const mobileNumber = (req.body.mobileNumber || req.body.mobile || req.body.phone || "").trim();
       const email = (req.body.email || "").toLowerCase().trim();
       const password = req.body.password;
+      const firebaseIdToken = (req.body.firebaseIdToken || "").trim();
+      const recaptchaToken = (req.body.recaptchaToken || "").trim();
 
       if (!fullName || !mobileNumber || !email || !password) {
         return sendBadRequestResponse(
@@ -59,8 +102,7 @@ export class AuthController {
         );
       }
 
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(email)) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return sendBadRequestResponse(res, "Please enter a valid email address!");
       }
 
@@ -73,13 +115,15 @@ export class AuthController {
         return sendBadRequestResponse(res, "Password must be at least 6 characters long!");
       }
 
-      const existingUser = await UserModel.findOne({
+      const existingVerified = await UserModel.findOne({
         $or: [{ email }, { mobileNumber: cleanMobile }],
+        isDeleted: false,
+        isMobileVerified: true,
       });
 
-      if (existingUser && !existingUser.isDeleted) {
+      if (existingVerified) {
         const conflictField =
-          existingUser.email === email ? "Email" : "Mobile number";
+          existingVerified.email === email ? "Email" : "Mobile number";
         return res.status(409).json({
           success: false,
           message: `${conflictField} is already registered. Please login.`,
@@ -87,36 +131,271 @@ export class AuthController {
         });
       }
 
-      if (req.file) {
-        uploadedImage = await uploadFile(req.file, "matwa/profiles");
-      }
-
       const hashedPassword = await bcrypt.hash(String(password), AuthController.saltRounds);
 
-      const user = await UserModel.create({
-        fullName,
-        mobileNumber: cleanMobile,
-        email,
-        password: hashedPassword,
-        role: "member",
-        approvalStatus: "pending",
-        profileImage: uploadedImage?.url || "",
-        profileImagePublicId: uploadedImage?.publicId || "",
+      if (firebaseIdToken) {
+        const verifiedPhone = await verifyFirebasePhoneToken(firebaseIdToken);
+        if (
+          normalizePhoneForCompare(verifiedPhone.phoneNumber) !==
+          normalizePhoneForCompare(cleanMobile)
+        ) {
+          return sendBadRequestResponse(
+            res,
+            "Firebase verified phone number does not match the provided mobile number."
+          );
+        }
+
+        let user = await UserModel.findOne({
+          $or: [{ email }, { mobileNumber: cleanMobile }],
+          isDeleted: false,
+          isMobileVerified: false,
+        });
+
+        if (user) {
+          user.fullName = fullName;
+          user.mobileNumber = cleanMobile;
+          user.email = email;
+          user.password = hashedPassword;
+          user.isMobileVerified = true;
+          user.firebaseUid = verifiedPhone.uid;
+          user.otp = {
+            code: null,
+            expiresAt: null,
+            isVerified: true,
+            type: null,
+            channel: null,
+            sessionInfo: null,
+          };
+          await user.save();
+        } else {
+          user = await UserModel.create({
+            fullName,
+            mobileNumber: cleanMobile,
+            email,
+            password: hashedPassword,
+            role: "member",
+            isMobileVerified: true,
+            firebaseUid: verifiedPhone.uid,
+          });
+        }
+
+        const token = AuthController.signUserToken(user);
+        return sendCreatedResponse(
+          res,
+          "Account registered and verified via Firebase successfully!",
+          {
+            user: formatUserResponse(user),
+            token,
+          }
+        );
+      }
+
+      const otpCode = AuthController.generateOtpCode();
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+      const firebaseOtpResult = await sendFirebasePhoneOtp({
+        to: cleanMobile,
+        recaptchaToken,
       });
+
+      let user = await UserModel.findOne({
+        $or: [{ email }, { mobileNumber: cleanMobile }],
+        isDeleted: false,
+        isMobileVerified: false,
+      }).select("+otp");
+
+      const otpPayload = {
+        code: firebaseOtpResult.sent ? null : otpCode,
+        expiresAt,
+        isVerified: false,
+        type: "register",
+        channel: "mobile",
+        sessionInfo: firebaseOtpResult.sessionInfo || null,
+      };
+
+      if (user) {
+        user.fullName = fullName;
+        user.mobileNumber = cleanMobile;
+        user.email = email;
+        user.password = hashedPassword;
+        user.otp = otpPayload;
+        await user.save();
+      } else {
+        user = await UserModel.create({
+          fullName,
+          mobileNumber: cleanMobile,
+          email,
+          password: hashedPassword,
+          role: "member",
+          isMobileVerified: false,
+          otp: otpPayload,
+        });
+      }
 
       return sendCreatedResponse(
         res,
-        "Account created successfully! New accounts are approved by a samaj admin.",
+        firebaseOtpResult.sent
+          ? `Firebase OTP sent to mobile number ${cleanMobile}. Please verify OTP to complete registration.`
+          : `Registration initiated. Verify mobile number ${cleanMobile} using Firebase Phone Auth.`,
         {
-          user: formatUserResponse(user),
+          mobileNumber: cleanMobile,
+          email,
+          provider: firebaseOtpResult.provider,
+          expiresInMinutes: 10,
+          ...(!firebaseOtpResult.sent ? { devOtp: otpCode } : {}),
         }
       );
     } catch (error) {
-      if (uploadedImage?.publicId) {
-        await deleteFileFromCloudinary(uploadedImage.publicId);
-      }
       console.error("Register Error:", error.message);
       return sendErrorResponse(res, 500, "Failed to register account", error);
+    }
+  }
+
+  static async verifyRegisterOtp(req, res) {
+    try {
+      const mobileInput = (
+        req.body.mobileNumber ||
+        req.body.mobile ||
+        req.body.identifier ||
+        ""
+      ).trim();
+      const firebaseIdToken = (req.body.firebaseIdToken || "").trim();
+      const otp = (req.body.otp || "").toString().trim();
+
+      if (!mobileInput || (!firebaseIdToken && !otp)) {
+        return sendBadRequestResponse(
+          res,
+          "Mobile number and firebaseIdToken (or OTP) are required!"
+        );
+      }
+
+      const cleanMobile = mobileInput.replace(/[\s-]/g, "");
+      const user = await UserModel.findOne({
+        $or: [{ mobileNumber: mobileInput }, { mobileNumber: cleanMobile }],
+        isDeleted: false,
+      }).select("+otp");
+
+      if (!user) {
+        return sendNotFoundResponse(res, "No account found with this mobile number.");
+      }
+
+      if (firebaseIdToken) {
+        const verifiedPhone = await verifyFirebasePhoneToken(firebaseIdToken);
+        if (
+          normalizePhoneForCompare(verifiedPhone.phoneNumber) !==
+          normalizePhoneForCompare(user.mobileNumber)
+        ) {
+          return sendBadRequestResponse(
+            res,
+            "Firebase phone number does not match this account's mobile number."
+          );
+        }
+        user.firebaseUid = verifiedPhone.uid;
+      } else if (user.otp?.sessionInfo) {
+        const verifiedSession = await verifyFirebaseSessionOtp({
+          sessionInfo: user.otp.sessionInfo,
+          otp,
+        });
+        user.firebaseUid = verifiedSession.localId || user.firebaseUid;
+      } else {
+        if (!user.otp || !user.otp.code || user.otp.type !== "register") {
+          return sendBadRequestResponse(
+            res,
+            "No registration OTP request found for this mobile number."
+          );
+        }
+
+        if (new Date(user.otp.expiresAt) <= new Date()) {
+          return sendBadRequestResponse(res, "OTP has expired. Please request a new OTP.");
+        }
+
+        if (user.otp.code !== otp) {
+          return sendBadRequestResponse(res, "Invalid OTP code.");
+        }
+      }
+
+      user.isMobileVerified = true;
+      user.otp = {
+        code: null,
+        expiresAt: null,
+        isVerified: true,
+        type: null,
+        channel: null,
+        sessionInfo: null,
+      };
+      await user.save();
+
+      const token = AuthController.signUserToken(user);
+
+      return sendSuccessResponse(res, "Mobile verified and account registered successfully!", {
+        user: formatUserResponse(user),
+        token,
+      });
+    } catch (error) {
+      console.error("Verify Register OTP Error:", error.message);
+      return sendErrorResponse(res, 500, "Failed to verify registration OTP", error);
+    }
+  }
+
+  static async resendRegisterOtp(req, res) {
+    try {
+      const mobileInput = (
+        req.body.mobileNumber ||
+        req.body.mobile ||
+        req.body.identifier ||
+        ""
+      ).trim();
+      const recaptchaToken = (req.body.recaptchaToken || "").trim();
+
+      if (!mobileInput) {
+        return sendBadRequestResponse(res, "Mobile number is required!");
+      }
+
+      const cleanMobile = mobileInput.replace(/[\s-]/g, "");
+      const user = await UserModel.findOne({
+        $or: [{ mobileNumber: mobileInput }, { mobileNumber: cleanMobile }],
+        isDeleted: false,
+      }).select("+otp");
+
+      if (!user) {
+        return sendNotFoundResponse(res, "No account found with this mobile number.");
+      }
+
+      if (user.isMobileVerified) {
+        return sendBadRequestResponse(res, "Mobile number is already verified. Please login.");
+      }
+
+      const otpCode = AuthController.generateOtpCode();
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+      const firebaseOtpResult = await sendFirebasePhoneOtp({
+        to: user.mobileNumber,
+        recaptchaToken,
+      });
+
+      user.otp = {
+        code: firebaseOtpResult.sent ? null : otpCode,
+        expiresAt,
+        isVerified: false,
+        type: "register",
+        channel: "mobile",
+        sessionInfo: firebaseOtpResult.sessionInfo || null,
+      };
+      await user.save({ validateModifiedOnly: true });
+
+      return sendSuccessResponse(
+        res,
+        firebaseOtpResult.sent
+          ? `Firebase OTP resent to mobile number ${user.mobileNumber}.`
+          : `Ready to verify mobile number ${user.mobileNumber} via Firebase Phone Auth.`,
+        {
+          mobileNumber: user.mobileNumber,
+          provider: firebaseOtpResult.provider,
+          expiresInMinutes: 10,
+          ...(!firebaseOtpResult.sent ? { devOtp: otpCode } : {}),
+        }
+      );
+    } catch (error) {
+      console.error("Resend Register OTP Error:", error.message);
+      return sendErrorResponse(res, 500, "Failed to resend registration OTP", error);
     }
   }
 
@@ -189,24 +468,12 @@ export class AuthController {
         );
       }
 
-      if (user.role === "member") {
-        if (user.approvalStatus === "pending") {
-          return sendForbiddenResponse(
-            res,
-            "Your account is pending approval by a samaj admin.",
-            "APPROVAL_PENDING"
-          );
-        }
-        if (user.approvalStatus === "rejected") {
-          const reasonMsg = user.rejectionReason
-            ? ` Reason: ${user.rejectionReason}`
-            : "";
-          return sendForbiddenResponse(
-            res,
-            `Your account registration was rejected by samaj admin.${reasonMsg}`,
-            "APPROVAL_REJECTED"
-          );
-        }
+      if (user.role === "member" && !user.isMobileVerified) {
+        return sendForbiddenResponse(
+          res,
+          "Please verify your mobile number OTP before logging in.",
+          "MOBILE_NOT_VERIFIED"
+        );
       }
 
       const inputFcmToken = req.body?.fcmToken || req.body?.fcm_token;
@@ -215,18 +482,7 @@ export class AuthController {
         await user.save();
       }
 
-      const token = jwt.sign(
-        {
-          id: user._id,
-          fullName: user.fullName,
-          email: user.email,
-          mobileNumber: user.mobileNumber,
-          role: user.role,
-          tokenVersion: user.tokenVersion || 0,
-        },
-        AuthController.getJwtSecret(),
-        { expiresIn: "30d" }
-      );
+      const token = AuthController.signUserToken(user);
 
       return sendSuccessResponse(res, "Login successful", {
         user: formatUserResponse(user),
@@ -244,57 +500,87 @@ export class AuthController {
         req.body.identifier ||
         req.body.email ||
         req.body.mobileNumber ||
+        req.body.mobile ||
         ""
       ).trim();
+      const recaptchaToken = (req.body.recaptchaToken || "").trim();
 
       if (!identifier) {
         return sendBadRequestResponse(res, "Email or mobile number is required!");
       }
 
-      const cleanMobile = identifier.replace(/[\s-]/g, "");
-      const user = await UserModel.findOne({
-        $or: [
-          { email: identifier.toLowerCase() },
-          { mobileNumber: identifier },
-          { mobileNumber: cleanMobile },
-        ],
-        isDeleted: false,
-      }).select("+otp");
+      const isEmailInput = identifier.includes("@");
+      const user = await findUserByIdentifier(identifier, "+otp");
 
       if (!user) {
-        return sendNotFoundResponse(res, "No user found with this email or mobile number.");
+        return sendNotFoundResponse(
+          res,
+          isEmailInput
+            ? "No user found with this email."
+            : "No user found with this mobile number."
+        );
       }
 
-      const otpCode = Math.floor(10000 + Math.random() * 90000).toString();
+      const otpCode = AuthController.generateOtpCode();
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+      const channel = isEmailInput ? "email" : "mobile";
+
+      if (channel === "email") {
+        user.otp = {
+          code: otpCode,
+          expiresAt,
+          isVerified: false,
+          type: "forgot_password",
+          channel: "email",
+          sessionInfo: null,
+        };
+        await user.save({ validateModifiedOnly: true });
+
+        await sendOtpEmail({
+          to: user.email,
+          otp: otpCode,
+          type: "forgot_password",
+          name: user.fullName,
+        });
+
+        return sendSuccessResponse(
+          res,
+          `Password reset OTP sent via Nodemailer to ${user.email}.`,
+          {
+            channel: "email",
+            provider: "nodemailer",
+            email: user.email,
+            expiresInMinutes: 10,
+          }
+        );
+      }
+
+      const firebaseOtpResult = await sendFirebasePhoneOtp({
+        to: user.mobileNumber,
+        recaptchaToken,
+      });
 
       user.otp = {
-        code: otpCode,
+        code: firebaseOtpResult.sent ? null : otpCode,
         expiresAt,
         isVerified: false,
         type: "forgot_password",
+        channel: "mobile",
+        sessionInfo: firebaseOtpResult.sessionInfo || null,
       };
       await user.save({ validateModifiedOnly: true });
 
-      if (process.env.EMAIL_USER && process.env.EMAIL_PASS && user.email) {
-        try {
-          await sendOtpEmail({
-            to: user.email,
-            otp: otpCode,
-            type: "forgot_password",
-            name: user.fullName,
-          });
-        } catch (mailError) {
-          console.error("Forgot Password Mail Error:", mailError.message);
-        }
-      }
-
       return sendSuccessResponse(
         res,
-        `Password reset 5-digit code sent to ${user.email}.`,
+        firebaseOtpResult.sent
+          ? `Firebase OTP sent to mobile number ${user.mobileNumber}.`
+          : `Verify mobile number ${user.mobileNumber} using Firebase Phone Auth.`,
         {
-          email: user.email,
+          channel: "mobile",
+          provider: firebaseOtpResult.provider,
+          mobileNumber: user.mobileNumber,
           expiresInMinutes: 10,
+          ...(!firebaseOtpResult.sent ? { devOtp: otpCode } : {}),
         }
       );
     } catch (error) {
@@ -305,18 +591,90 @@ export class AuthController {
 
   static async verifyForgotOtp(req, res) {
     try {
-      const email = (req.body.email || "").toLowerCase().trim();
+      const identifier = (
+        req.body.identifier ||
+        req.body.email ||
+        req.body.mobileNumber ||
+        req.body.mobile ||
+        ""
+      ).trim();
+      const firebaseIdToken = (req.body.firebaseIdToken || "").trim();
       const otp = (req.body.otp || "").toString().trim();
 
-      if (!email || !otp) {
-        return sendBadRequestResponse(res, "Email and OTP are required!");
-      }
-
-      const user = await UserModel.findOne({ email, isDeleted: false }).select("+otp");
-      if (!user || !user.otp || !user.otp.code || user.otp.type !== "forgot_password") {
+      if (!identifier || (!firebaseIdToken && !otp)) {
         return sendBadRequestResponse(
           res,
-          "No OTP request found for this email. Please request a new code."
+          "Email or mobile number and OTP (or firebaseIdToken) are required!"
+        );
+      }
+
+      const user = await findUserByIdentifier(identifier, "+otp");
+      if (!user) {
+        return sendNotFoundResponse(res, "User not found.");
+      }
+
+      if (firebaseIdToken) {
+        const verifiedPhone = await verifyFirebasePhoneToken(firebaseIdToken);
+        if (
+          normalizePhoneForCompare(verifiedPhone.phoneNumber) !==
+          normalizePhoneForCompare(user.mobileNumber)
+        ) {
+          return sendBadRequestResponse(
+            res,
+            "Firebase phone number does not match this account's mobile number."
+          );
+        }
+
+        user.firebaseUid = verifiedPhone.uid;
+        user.otp = {
+          code: null,
+          expiresAt: null,
+          isVerified: true,
+          type: "forgot_password",
+          channel: "mobile",
+          sessionInfo: null,
+        };
+        await user.save({ validateModifiedOnly: true });
+
+        return sendSuccessResponse(
+          res,
+          "Firebase mobile OTP verified successfully. You can now reset your password.",
+          {
+            channel: "mobile",
+            email: user.email,
+            mobileNumber: user.mobileNumber,
+            isVerified: true,
+          }
+        );
+      }
+
+      if (user.otp?.sessionInfo && user.otp?.type === "forgot_password") {
+        await verifyFirebaseSessionOtp({
+          sessionInfo: user.otp.sessionInfo,
+          otp,
+        });
+        user.otp.code = null;
+        user.otp.expiresAt = null;
+        user.otp.sessionInfo = null;
+        user.otp.isVerified = true;
+        await user.save({ validateModifiedOnly: true });
+
+        return sendSuccessResponse(
+          res,
+          "Firebase mobile OTP verified successfully. You can now reset your password.",
+          {
+            channel: "mobile",
+            email: user.email,
+            mobileNumber: user.mobileNumber,
+            isVerified: true,
+          }
+        );
+      }
+
+      if (!user.otp || !user.otp.code || user.otp.type !== "forgot_password") {
+        return sendBadRequestResponse(
+          res,
+          "No OTP request found for this account. Please request a new code."
         );
       }
 
@@ -333,10 +691,16 @@ export class AuthController {
       user.otp.isVerified = true;
       await user.save({ validateModifiedOnly: true });
 
-      return sendSuccessResponse(res, "OTP verified successfully. You can now reset your password.", {
-        email,
-        isVerified: true,
-      });
+      return sendSuccessResponse(
+        res,
+        "OTP verified successfully. You can now reset your password.",
+        {
+          channel: user.otp.channel,
+          email: user.email,
+          mobileNumber: user.mobileNumber,
+          isVerified: true,
+        }
+      );
     } catch (error) {
       console.error("Verify OTP Error:", error.message);
       return sendErrorResponse(res, 500, "Failed to verify OTP", error);
@@ -345,32 +709,64 @@ export class AuthController {
 
   static async resetPassword(req, res) {
     try {
-      const email = (req.body.email || "").toLowerCase().trim();
+      const identifier = (
+        req.body.identifier ||
+        req.body.email ||
+        req.body.mobileNumber ||
+        req.body.mobile ||
+        ""
+      ).trim();
       const newPassword = req.body.newPassword || req.body.password;
+      const firebaseIdToken = (req.body.firebaseIdToken || "").trim();
 
-      if (!email || !newPassword) {
-        return sendBadRequestResponse(res, "Email and new password are required!");
+      if (!identifier || !newPassword) {
+        return sendBadRequestResponse(
+          res,
+          "Email or mobile number and new password are required!"
+        );
       }
 
       if (String(newPassword).length < 6) {
         return sendBadRequestResponse(res, "Password must be at least 6 characters long!");
       }
 
-      const user = await UserModel.findOne({ email, isDeleted: false }).select("+otp +password");
+      const user = await findUserByIdentifier(identifier, "+otp +password");
       if (!user) {
         return sendNotFoundResponse(res, "User not found.");
       }
 
-      if (!user.otp?.isVerified || user.otp?.type !== "forgot_password") {
+      if (firebaseIdToken) {
+        const verifiedPhone = await verifyFirebasePhoneToken(firebaseIdToken);
+        if (
+          normalizePhoneForCompare(verifiedPhone.phoneNumber) !==
+          normalizePhoneForCompare(user.mobileNumber)
+        ) {
+          return sendBadRequestResponse(
+            res,
+            "Firebase phone number does not match this account's mobile number."
+          );
+        }
+        user.firebaseUid = verifiedPhone.uid;
+      } else if (!user.otp?.isVerified || user.otp?.type !== "forgot_password") {
         return sendBadRequestResponse(res, "Please verify OTP before resetting your password.");
       }
 
       user.password = await bcrypt.hash(String(newPassword), AuthController.saltRounds);
-      user.otp = { code: null, expiresAt: null, isVerified: false, type: null };
+      user.otp = {
+        code: null,
+        expiresAt: null,
+        isVerified: false,
+        type: null,
+        channel: null,
+        sessionInfo: null,
+      };
       user.tokenVersion = (user.tokenVersion || 0) + 1;
       await user.save();
 
-      return sendSuccessResponse(res, "Password reset successfully! Please log in with your new password.");
+      return sendSuccessResponse(
+        res,
+        "Password reset successfully! Please log in with your new password."
+      );
     } catch (error) {
       console.error("Reset Password Error:", error.message);
       return sendErrorResponse(res, 500, "Failed to reset password", error);
@@ -466,57 +862,6 @@ export class AuthController {
       return sendSuccessResponse(res, "Logged out successfully.");
     } catch (error) {
       return sendErrorResponse(res, 500, "Failed to logout", error);
-    }
-  }
-
-  static async getPendingMembers(req, res) {
-    try {
-      const status = (req.query.status || "pending").toLowerCase().trim();
-      const filter = { role: "member", isDeleted: false };
-
-      if (["pending", "approved", "rejected"].includes(status)) {
-        filter.approvalStatus = status;
-      }
-
-      const members = await UserModel.find(filter)
-        .select("-password -otp")
-        .sort({ createdAt: -1 });
-
-      return sendSuccessResponse(res, "Members fetched successfully", {
-        count: members.length,
-        members: members.map(formatUserResponse),
-      });
-    } catch (error) {
-      return sendErrorResponse(res, 500, "Failed to fetch members", error);
-    }
-  }
-
-  static async approveOrRejectMember(req, res) {
-    try {
-      const { id } = req.params;
-      const status = (req.body.status || "").toLowerCase().trim();
-      const rejectionReason = (req.body.rejectionReason || "").trim();
-
-      if (!["approved", "rejected"].includes(status)) {
-        return sendBadRequestResponse(res, "Status must be 'approved' or 'rejected'.");
-      }
-
-      const member = await UserModel.findOne({ _id: id, role: "member", isDeleted: false });
-      if (!member) {
-        return sendNotFoundResponse(res, "Member not found.");
-      }
-
-      member.approvalStatus = status;
-      member.approvedBy = req.user._id;
-      member.approvedAt = new Date();
-      member.rejectionReason = status === "rejected" ? rejectionReason || null : null;
-      await member.save();
-
-      return sendSuccessResponse(res, `Member ${status} successfully.`, {
-        user: formatUserResponse(member),
-      });
-    } catch (error) {
-      return sendErrorResponse(res, 500, "Failed to update member approval status", error);
     }
   }
 }

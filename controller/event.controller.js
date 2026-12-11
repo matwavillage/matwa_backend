@@ -1,6 +1,5 @@
 import mongoose from "mongoose";
 import EventModel from "../model/event.model.js";
-import { uploadFile, deleteFileFromCloudinary } from "../middleware/imageupload.js";
 import {
   sendSuccessResponse,
   sendCreatedResponse,
@@ -23,7 +22,6 @@ const formatEvent = (event, currentUserId = null) => {
     eventTime: event.eventTime || "",
     location: event.location,
     description: event.description || "",
-    image: event.image || "",
     attendeeCount: attendees.length,
     isAttending,
     createdBy: event.createdBy,
@@ -33,7 +31,6 @@ const formatEvent = (event, currentUserId = null) => {
 
 export class EventController {
   static async createEvent(req, res) {
-    let uploaded = null;
     try {
       const title = (req.body.title || req.body.eventTitle || "").trim();
       const rawDate = req.body.eventDate || req.body.date;
@@ -53,18 +50,12 @@ export class EventController {
         return sendBadRequestResponse(res, "Please provide a valid event date!");
       }
 
-      if (req.file) {
-        uploaded = await uploadFile(req.file, "matwa/events");
-      }
-
       const event = await EventModel.create({
         title,
         eventDate: parsedDate,
         eventTime,
         location,
         description,
-        image: uploaded?.url || "",
-        imagePublicId: uploaded?.publicId || "",
         createdBy: req.user._id,
       });
 
@@ -72,9 +63,6 @@ export class EventController {
         event: formatEvent(event, req.user._id),
       });
     } catch (error) {
-      if (uploaded?.publicId) {
-        await deleteFileFromCloudinary(uploaded.publicId);
-      }
       console.error("Create Event Error:", error.message);
       return sendErrorResponse(res, 500, "Failed to create event", error);
     }
@@ -121,7 +109,6 @@ export class EventController {
   }
 
   static async updateEvent(req, res) {
-    let uploaded = null;
     try {
       const { id } = req.params;
       if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -153,24 +140,12 @@ export class EventController {
       }
       if (description !== undefined) event.description = String(description).trim();
 
-      if (req.file) {
-        uploaded = await uploadFile(req.file, "matwa/events");
-        if (event.imagePublicId) {
-          await deleteFileFromCloudinary(event.imagePublicId);
-        }
-        event.image = uploaded.url;
-        event.imagePublicId = uploaded.publicId;
-      }
-
       await event.save();
 
       return sendSuccessResponse(res, "Event updated successfully", {
         event: formatEvent(event, req.user._id),
       });
     } catch (error) {
-      if (uploaded?.publicId) {
-        await deleteFileFromCloudinary(uploaded.publicId);
-      }
       console.error("Update Event Error:", error.message);
       return sendErrorResponse(res, 500, "Failed to update event", error);
     }
@@ -186,10 +161,6 @@ export class EventController {
       const event = await EventModel.findOne({ _id: id, isDeleted: false });
       if (!event) {
         return sendNotFoundResponse(res, "Event not found.");
-      }
-
-      if (event.imagePublicId) {
-        await deleteFileFromCloudinary(event.imagePublicId);
       }
 
       event.isDeleted = true;

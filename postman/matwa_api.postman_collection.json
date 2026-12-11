@@ -1,14 +1,14 @@
 {
   "info": {
-    "_postman_id": "matwa-api-collection-001",
+    "_postman_id": "matwa-api-collection-002",
     "name": "matwa_api",
-    "description": "Dhameliya Parivar (Matwa Backend) API Collection with Admin (bearertoken) and Member (usertoken) variables.",
+    "description": "Dhameliya Parivar (Matwa Backend) API Collection with Mobile OTP Register, Direct Login, Email/Mobile Forgot Password, Cloudinary, and Admin vs Member permissions.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "base_url",
-      "value": "http://localhost:9000/api/",
+      "value": "http://localhost:9000/api",
       "type": "string"
     },
     {
@@ -47,7 +47,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}"
+              "raw": "{{base_url}}/",
+              "host": ["{{base_url}}"],
+              "path": [""]
             }
           }
         }
@@ -57,7 +59,25 @@
       "name": "02_login&register",
       "item": [
         {
-          "name": "register",
+          "name": "register (sends OTP to mobile)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Darshan Dhameliya\",\n  \"mobileNumber\": \"9876543210\",\n  \"email\": \"darshan@gmail.com\",\n  \"password\": \"123456\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/register",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "register"]
+            }
+          }
+        },
+        {
+          "name": "verify-register-otp (mobile OTP)",
           "event": [
             {
               "listen": "test",
@@ -65,6 +85,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "const res = pm.response.json();",
+                  "if (res?.result?.token) {",
+                  "  pm.collectionVariables.set('usertoken', res.result.token);",
+                  "  pm.environment.set('usertoken', res.result.token);",
+                  "}",
                   "if (res?.result?.user?._id) {",
                   "  pm.collectionVariables.set('memberId', res.result.user._id);",
                   "  pm.environment.set('memberId', res.result.user._id);",
@@ -75,45 +99,40 @@
           ],
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
             "body": {
-              "mode": "formdata",
-              "formdata": [
-                {
-                  "key": "fullName",
-                  "value": "Darshan Dhameliya",
-                  "type": "text"
-                },
-                {
-                  "key": "mobileNumber",
-                  "value": "9876543210",
-                  "type": "text"
-                },
-                {
-                  "key": "email",
-                  "value": "darshan@gmail.com",
-                  "type": "text"
-                },
-                {
-                  "key": "password",
-                  "value": "123456",
-                  "type": "text"
-                },
-                {
-                  "key": "profileImage",
-                  "type": "file",
-                  "src": [],
-                  "disabled": true
-                }
-              ]
+              "mode": "raw",
+              "raw": "{\n  \"mobileNumber\": \"9876543210\",\n  \"otp\": \"12345\"\n}"
             },
             "url": {
-              "raw": "{{base_url}}auth/register"
+              "raw": "{{base_url}}/auth/verify-register-otp",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "verify-register-otp"]
             }
           }
         },
         {
-          "name": "login (Admin)",
+          "name": "resend-register-otp (mobile OTP)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mobileNumber\": \"9876543210\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/resend-register-otp",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "resend-register-otp"]
+            }
+          }
+        },
+        {
+          "name": "login (Admin - No OTP)",
           "event": [
             {
               "listen": "test",
@@ -132,22 +151,21 @@
           "request": {
             "method": "POST",
             "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
+              { "key": "Content-Type", "value": "application/json" }
             ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"identifier\": \"admin@gmail.com\",\n  \"password\": \"123456\",\n  \"loginAs\": \"Admin\"\n}"
             },
             "url": {
-              "raw": "{{base_url}}auth/login"
+              "raw": "{{base_url}}/auth/login",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "login"]
             }
           }
         },
         {
-          "name": "login (Member)",
+          "name": "login (Member - No OTP)",
           "event": [
             {
               "listen": "test",
@@ -166,74 +184,88 @@
           "request": {
             "method": "POST",
             "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
+              { "key": "Content-Type", "value": "application/json" }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"identifier\": \"darshan@gmail.com\",\n  \"password\": \"123456\",\n  \"loginAs\": \"Member\"\n}"
+              "raw": "{\n  \"identifier\": \"9876543210\",\n  \"password\": \"123456\",\n  \"loginAs\": \"Member\"\n}"
             },
             "url": {
-              "raw": "{{base_url}}auth/login"
+              "raw": "{{base_url}}/auth/login",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "login"]
             }
           }
         },
         {
-          "name": "forgot-password",
+          "name": "forgot-password (by Email)",
           "request": {
             "method": "POST",
             "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
+              { "key": "Content-Type", "value": "application/json" }
             ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"identifier\": \"darshan@gmail.com\"\n}"
             },
             "url": {
-              "raw": "{{base_url}}auth/forgot-password"
+              "raw": "{{base_url}}/auth/forgot-password",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "forgot-password"]
             }
           }
         },
         {
-          "name": "verify-otp",
+          "name": "forgot-password (by Mobile)",
           "request": {
             "method": "POST",
             "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
+              { "key": "Content-Type", "value": "application/json" }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"darshan@gmail.com\",\n  \"otp\": \"12345\"\n}"
+              "raw": "{\n  \"identifier\": \"9876543210\"\n}"
             },
             "url": {
-              "raw": "{{base_url}}auth/verify-otp"
+              "raw": "{{base_url}}/auth/forgot-password",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "forgot-password"]
             }
           }
         },
         {
-          "name": "reset-password",
+          "name": "verify-otp (Email or Mobile)",
           "request": {
             "method": "POST",
             "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
+              { "key": "Content-Type", "value": "application/json" }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"darshan@gmail.com\",\n  \"newPassword\": \"123456\"\n}"
+              "raw": "{\n  \"identifier\": \"9876543210\",\n  \"otp\": \"12345\"\n}"
             },
             "url": {
-              "raw": "{{base_url}}auth/reset-password"
+              "raw": "{{base_url}}/auth/verify-otp",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "verify-otp"]
+            }
+          }
+        },
+        {
+          "name": "reset-password (Email or Mobile)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"9876543210\",\n  \"newPassword\": \"123456\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/reset-password",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "reset-password"]
             }
           }
         },
@@ -243,17 +275,15 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{usertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{usertoken}}", "type": "string" }
               ]
             },
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}auth/me"
+              "raw": "{{base_url}}/auth/me",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "me"]
             }
           }
         },
@@ -263,11 +293,7 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{usertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{usertoken}}", "type": "string" }
               ]
             },
             "method": "PATCH",
@@ -275,15 +301,13 @@
             "body": {
               "mode": "formdata",
               "formdata": [
-                {
-                  "key": "image",
-                  "type": "file",
-                  "src": []
-                }
+                { "key": "image", "type": "file", "src": [] }
               ]
             },
             "url": {
-              "raw": "{{base_url}}auth/profile-image"
+              "raw": "{{base_url}}/auth/profile-image",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "profile-image"]
             }
           }
         },
@@ -293,26 +317,21 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{usertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{usertoken}}", "type": "string" }
               ]
             },
             "method": "POST",
             "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
+              { "key": "Content-Type", "value": "application/json" }
             ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"currentPassword\": \"123456\",\n  \"newPassword\": \"654321\"\n}"
             },
             "url": {
-              "raw": "{{base_url}}auth/change-password"
+              "raw": "{{base_url}}/auth/change-password",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "change-password"]
             }
           }
         },
@@ -322,17 +341,15 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{usertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{usertoken}}", "type": "string" }
               ]
             },
             "method": "POST",
             "header": [],
             "url": {
-              "raw": "{{base_url}}auth/logout"
+              "raw": "{{base_url}}/auth/logout",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "logout"]
             }
           }
         }
@@ -347,78 +364,22 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{usertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{usertoken}}", "type": "string" }
               ]
             },
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}home"
+              "raw": "{{base_url}}/home",
+              "host": ["{{base_url}}"],
+              "path": ["home"]
             }
           }
         }
       ]
     },
     {
-      "name": "04_admin_approvals",
-      "item": [
-        {
-          "name": "get pending members (Admin)",
-          "request": {
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{bearertoken}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{base_url}}admin/pending-members?status=pending"
-            }
-          }
-        },
-        {
-          "name": "approve or reject member (Admin)",
-          "request": {
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{bearertoken}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"status\": \"approved\",\n  \"rejectionReason\": \"\"\n}"
-            },
-            "url": {
-              "raw": "{{base_url}}admin/member-approval/{{memberId}}"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "05_members",
+      "name": "04_members",
       "item": [
         {
           "name": "get my details (User)",
@@ -426,17 +387,15 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{usertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{usertoken}}", "type": "string" }
               ]
             },
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}members/me"
+              "raw": "{{base_url}}/members/me",
+              "host": ["{{base_url}}"],
+              "path": ["members", "me"]
             }
           }
         },
@@ -446,11 +405,7 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{usertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{usertoken}}", "type": "string" }
               ]
             },
             "method": "PATCH",
@@ -458,66 +413,23 @@
             "body": {
               "mode": "formdata",
               "formdata": [
-                {
-                  "key": "fullName",
-                  "value": "Darshan Dhameliya",
-                  "type": "text"
-                },
-                {
-                  "key": "mobileNumber",
-                  "value": "9876543210",
-                  "type": "text"
-                },
-                {
-                  "key": "email",
-                  "value": "darshan@gmail.com",
-                  "type": "text"
-                },
-                {
-                  "key": "dateOfBirth",
-                  "value": "1998-05-15",
-                  "type": "text"
-                },
-                {
-                  "key": "gender",
-                  "value": "Male",
-                  "type": "text"
-                },
-                {
-                  "key": "education",
-                  "value": "B.E. Computer",
-                  "type": "text"
-                },
-                {
-                  "key": "occupation",
-                  "value": "Software Engineer",
-                  "type": "text"
-                },
-                {
-                  "key": "city",
-                  "value": "Surat",
-                  "type": "text"
-                },
-                {
-                  "key": "country",
-                  "value": "India",
-                  "type": "text"
-                },
-                {
-                  "key": "isAbroad",
-                  "value": "false",
-                  "type": "text"
-                },
-                {
-                  "key": "profileImage",
-                  "type": "file",
-                  "src": [],
-                  "disabled": true
-                }
+                { "key": "fullName", "value": "Darshan Dhameliya", "type": "text" },
+                { "key": "mobileNumber", "value": "9876543210", "type": "text" },
+                { "key": "email", "value": "darshan@gmail.com", "type": "text" },
+                { "key": "dateOfBirth", "value": "1998-05-15", "type": "text" },
+                { "key": "gender", "value": "Male", "type": "text" },
+                { "key": "education", "value": "B.E. Computer", "type": "text" },
+                { "key": "occupation", "value": "Software Engineer", "type": "text" },
+                { "key": "city", "value": "Surat", "type": "text" },
+                { "key": "country", "value": "India", "type": "text" },
+                { "key": "isAbroad", "value": "false", "type": "text" },
+                { "key": "profileImage", "type": "file", "src": [], "disabled": true }
               ]
             },
             "url": {
-              "raw": "{{base_url}}members/me"
+              "raw": "{{base_url}}/members/me",
+              "host": ["{{base_url}}"],
+              "path": ["members", "me"]
             }
           }
         },
@@ -527,17 +439,18 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{usertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{usertoken}}", "type": "string" }
               ]
             },
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}members?search="
+              "raw": "{{base_url}}/members?search=",
+              "host": ["{{base_url}}"],
+              "path": ["members"],
+              "query": [
+                { "key": "search", "value": "" }
+              ]
             }
           }
         },
@@ -547,17 +460,15 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{usertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{usertoken}}", "type": "string" }
               ]
             },
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}members/{{memberId}}"
+              "raw": "{{base_url}}/members/{{memberId}}",
+              "host": ["{{base_url}}"],
+              "path": ["members", "{{memberId}}"]
             }
           }
         },
@@ -582,11 +493,7 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{bearertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{bearertoken}}", "type": "string" }
               ]
             },
             "method": "POST",
@@ -594,76 +501,25 @@
             "body": {
               "mode": "formdata",
               "formdata": [
-                {
-                  "key": "fullName",
-                  "value": "Rameshbhai Dhameliya",
-                  "type": "text"
-                },
-                {
-                  "key": "mobileNumber",
-                  "value": "9825041373",
-                  "type": "text"
-                },
-                {
-                  "key": "email",
-                  "value": "ramesh@gmail.com",
-                  "type": "text"
-                },
-                {
-                  "key": "password",
-                  "value": "123456",
-                  "type": "text"
-                },
-                {
-                  "key": "dateOfBirth",
-                  "value": "1975-01-20",
-                  "type": "text"
-                },
-                {
-                  "key": "gender",
-                  "value": "Male",
-                  "type": "text"
-                },
-                {
-                  "key": "education",
-                  "value": "SSC",
-                  "type": "text"
-                },
-                {
-                  "key": "occupation",
-                  "value": "Diamond trader",
-                  "type": "text"
-                },
-                {
-                  "key": "city",
-                  "value": "Surat",
-                  "type": "text"
-                },
-                {
-                  "key": "country",
-                  "value": "India",
-                  "type": "text"
-                },
-                {
-                  "key": "isAbroad",
-                  "value": "false",
-                  "type": "text"
-                },
-                {
-                  "key": "role",
-                  "value": "member",
-                  "type": "text"
-                },
-                {
-                  "key": "profileImage",
-                  "type": "file",
-                  "src": [],
-                  "disabled": true
-                }
+                { "key": "fullName", "value": "Rameshbhai Dhameliya", "type": "text" },
+                { "key": "mobileNumber", "value": "9825041373", "type": "text" },
+                { "key": "email", "value": "ramesh@gmail.com", "type": "text" },
+                { "key": "password", "value": "123456", "type": "text" },
+                { "key": "dateOfBirth", "value": "1975-01-20", "type": "text" },
+                { "key": "gender", "value": "Male", "type": "text" },
+                { "key": "education", "value": "SSC", "type": "text" },
+                { "key": "occupation", "value": "Diamond trader", "type": "text" },
+                { "key": "city", "value": "Surat", "type": "text" },
+                { "key": "country", "value": "India", "type": "text" },
+                { "key": "isAbroad", "value": "false", "type": "text" },
+                { "key": "role", "value": "member", "type": "text" },
+                { "key": "profileImage", "type": "file", "src": [], "disabled": true }
               ]
             },
             "url": {
-              "raw": "{{base_url}}members"
+              "raw": "{{base_url}}/members",
+              "host": ["{{base_url}}"],
+              "path": ["members"]
             }
           }
         },
@@ -673,11 +529,7 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{bearertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{bearertoken}}", "type": "string" }
               ]
             },
             "method": "PATCH",
@@ -685,41 +537,17 @@
             "body": {
               "mode": "formdata",
               "formdata": [
-                {
-                  "key": "fullName",
-                  "value": "Rameshbhai Dhameliya Updated",
-                  "type": "text"
-                },
-                {
-                  "key": "education",
-                  "value": "HSC",
-                  "type": "text"
-                },
-                {
-                  "key": "occupation",
-                  "value": "Diamond Business",
-                  "type": "text"
-                },
-                {
-                  "key": "city",
-                  "value": "Surat",
-                  "type": "text"
-                },
-                {
-                  "key": "approvalStatus",
-                  "value": "approved",
-                  "type": "text"
-                },
-                {
-                  "key": "profileImage",
-                  "type": "file",
-                  "src": [],
-                  "disabled": true
-                }
+                { "key": "fullName", "value": "Rameshbhai Dhameliya Updated", "type": "text" },
+                { "key": "education", "value": "HSC", "type": "text" },
+                { "key": "occupation", "value": "Diamond Business", "type": "text" },
+                { "key": "city", "value": "Surat", "type": "text" },
+                { "key": "profileImage", "type": "file", "src": [], "disabled": true }
               ]
             },
             "url": {
-              "raw": "{{base_url}}members/{{memberId}}"
+              "raw": "{{base_url}}/members/{{memberId}}",
+              "host": ["{{base_url}}"],
+              "path": ["members", "{{memberId}}"]
             }
           }
         },
@@ -729,24 +557,22 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{bearertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{bearertoken}}", "type": "string" }
               ]
             },
             "method": "DELETE",
             "header": [],
             "url": {
-              "raw": "{{base_url}}members/{{memberId}}"
+              "raw": "{{base_url}}/members/{{memberId}}",
+              "host": ["{{base_url}}"],
+              "path": ["members", "{{memberId}}"]
             }
           }
         }
       ]
     },
     {
-      "name": "06_family_members",
+      "name": "05_family_members",
       "item": [
         {
           "name": "get my family members (User)",
@@ -754,17 +580,15 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{usertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{usertoken}}", "type": "string" }
               ]
             },
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}family/my"
+              "raw": "{{base_url}}/family/my",
+              "host": ["{{base_url}}"],
+              "path": ["family", "my"]
             }
           }
         },
@@ -789,78 +613,21 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{usertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{usertoken}}", "type": "string" }
               ]
             },
             "method": "POST",
-            "header": [],
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
             "body": {
-              "mode": "formdata",
-              "formdata": [
-                {
-                  "key": "name",
-                  "value": "Sarojben Dhameliya",
-                  "type": "text"
-                },
-                {
-                  "key": "relation",
-                  "value": "Mother",
-                  "type": "text"
-                },
-                {
-                  "key": "dateOfBirth",
-                  "value": "1976-08-12",
-                  "type": "text"
-                },
-                {
-                  "key": "gender",
-                  "value": "Female",
-                  "type": "text"
-                },
-                {
-                  "key": "education",
-                  "value": "HSC",
-                  "type": "text"
-                },
-                {
-                  "key": "occupation",
-                  "value": "Homemaker",
-                  "type": "text"
-                },
-                {
-                  "key": "mobileNumber",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "city",
-                  "value": "Surat",
-                  "type": "text"
-                },
-                {
-                  "key": "country",
-                  "value": "India",
-                  "type": "text"
-                },
-                {
-                  "key": "isAbroad",
-                  "value": "false",
-                  "type": "text"
-                },
-                {
-                  "key": "profileImage",
-                  "type": "file",
-                  "src": [],
-                  "disabled": true
-                }
-              ]
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sarojben Dhameliya\",\n  \"relation\": \"Mother\",\n  \"dateOfBirth\": \"1976-08-12\",\n  \"gender\": \"Female\",\n  \"education\": \"HSC\",\n  \"occupation\": \"Homemaker\",\n  \"mobileNumber\": \"\",\n  \"city\": \"Surat\",\n  \"country\": \"India\",\n  \"isAbroad\": false\n}"
             },
             "url": {
-              "raw": "{{base_url}}family"
+              "raw": "{{base_url}}/family",
+              "host": ["{{base_url}}"],
+              "path": ["family"]
             }
           }
         },
@@ -870,68 +637,21 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{bearertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{bearertoken}}", "type": "string" }
               ]
             },
             "method": "POST",
-            "header": [],
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
             "body": {
-              "mode": "formdata",
-              "formdata": [
-                {
-                  "key": "userId",
-                  "value": "{{memberId}}",
-                  "type": "text"
-                },
-                {
-                  "key": "name",
-                  "value": "Aarav Dhameliya",
-                  "type": "text"
-                },
-                {
-                  "key": "relation",
-                  "value": "Son",
-                  "type": "text"
-                },
-                {
-                  "key": "dateOfBirth",
-                  "value": "2010-03-10",
-                  "type": "text"
-                },
-                {
-                  "key": "gender",
-                  "value": "Male",
-                  "type": "text"
-                },
-                {
-                  "key": "education",
-                  "value": "10th",
-                  "type": "text"
-                },
-                {
-                  "key": "occupation",
-                  "value": "Student",
-                  "type": "text"
-                },
-                {
-                  "key": "mobileNumber",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "profileImage",
-                  "type": "file",
-                  "src": [],
-                  "disabled": true
-                }
-              ]
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{memberId}}\",\n  \"name\": \"Aarav Dhameliya\",\n  \"relation\": \"Son\",\n  \"dateOfBirth\": \"2010-03-10\",\n  \"gender\": \"Male\",\n  \"education\": \"10th\",\n  \"occupation\": \"Student\",\n  \"mobileNumber\": \"\"\n}"
             },
             "url": {
-              "raw": "{{base_url}}family"
+              "raw": "{{base_url}}/family",
+              "host": ["{{base_url}}"],
+              "path": ["family"]
             }
           }
         },
@@ -941,17 +661,15 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{bearertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{bearertoken}}", "type": "string" }
               ]
             },
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}family"
+              "raw": "{{base_url}}/family",
+              "host": ["{{base_url}}"],
+              "path": ["family"]
             }
           }
         },
@@ -961,17 +679,15 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{usertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{usertoken}}", "type": "string" }
               ]
             },
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}family/{{familyMemberId}}"
+              "raw": "{{base_url}}/family/{{familyMemberId}}",
+              "host": ["{{base_url}}"],
+              "path": ["family", "{{familyMemberId}}"]
             }
           }
         },
@@ -981,38 +697,21 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{usertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{usertoken}}", "type": "string" }
               ]
             },
             "method": "PATCH",
-            "header": [],
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
             "body": {
-              "mode": "formdata",
-              "formdata": [
-                {
-                  "key": "name",
-                  "value": "Sarojben Dhameliya",
-                  "type": "text"
-                },
-                {
-                  "key": "occupation",
-                  "value": "Business",
-                  "type": "text"
-                },
-                {
-                  "key": "profileImage",
-                  "type": "file",
-                  "src": [],
-                  "disabled": true
-                }
-              ]
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sarojben Dhameliya\",\n  \"occupation\": \"Business\"\n}"
             },
             "url": {
-              "raw": "{{base_url}}family/{{familyMemberId}}"
+              "raw": "{{base_url}}/family/{{familyMemberId}}",
+              "host": ["{{base_url}}"],
+              "path": ["family", "{{familyMemberId}}"]
             }
           }
         },
@@ -1022,24 +721,22 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{usertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{usertoken}}", "type": "string" }
               ]
             },
             "method": "DELETE",
             "header": [],
             "url": {
-              "raw": "{{base_url}}family/{{familyMemberId}}"
+              "raw": "{{base_url}}/family/{{familyMemberId}}",
+              "host": ["{{base_url}}"],
+              "path": ["family", "{{familyMemberId}}"]
             }
           }
         }
       ]
     },
     {
-      "name": "07_snehmilan_events",
+      "name": "06_snehmilan_events",
       "item": [
         {
           "name": "get all events",
@@ -1047,17 +744,15 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{usertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{usertoken}}", "type": "string" }
               ]
             },
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}events"
+              "raw": "{{base_url}}/events",
+              "host": ["{{base_url}}"],
+              "path": ["events"]
             }
           }
         },
@@ -1067,17 +762,15 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{usertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{usertoken}}", "type": "string" }
               ]
             },
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}events/{{eventId}}"
+              "raw": "{{base_url}}/events/{{eventId}}",
+              "host": ["{{base_url}}"],
+              "path": ["events", "{{eventId}}"]
             }
           }
         },
@@ -1102,53 +795,21 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{bearertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{bearertoken}}", "type": "string" }
               ]
             },
             "method": "POST",
-            "header": [],
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
             "body": {
-              "mode": "formdata",
-              "formdata": [
-                {
-                  "key": "title",
-                  "value": "Sneh Milan 2027",
-                  "type": "text"
-                },
-                {
-                  "key": "eventDate",
-                  "value": "2027-01-26",
-                  "type": "text"
-                },
-                {
-                  "key": "eventTime",
-                  "value": "10:00 am",
-                  "type": "text"
-                },
-                {
-                  "key": "location",
-                  "value": "Samaj Wadi, Varachha, Surat",
-                  "type": "text"
-                },
-                {
-                  "key": "description",
-                  "value": "Annual family get-together with lunch, cultural programme and felicitation of elders.",
-                  "type": "text"
-                },
-                {
-                  "key": "image",
-                  "type": "file",
-                  "src": [],
-                  "disabled": true
-                }
-              ]
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Sneh Milan 2027\",\n  \"eventDate\": \"2027-01-26\",\n  \"eventTime\": \"10:00 am\",\n  \"location\": \"Samaj Wadi, Varachha, Surat\",\n  \"description\": \"Annual family get-together with lunch, cultural programme and felicitation of elders.\"\n}"
             },
             "url": {
-              "raw": "{{base_url}}events"
+              "raw": "{{base_url}}/events",
+              "host": ["{{base_url}}"],
+              "path": ["events"]
             }
           }
         },
@@ -1158,38 +819,21 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{bearertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{bearertoken}}", "type": "string" }
               ]
             },
             "method": "PATCH",
-            "header": [],
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
             "body": {
-              "mode": "formdata",
-              "formdata": [
-                {
-                  "key": "title",
-                  "value": "Sneh Milan 2027 Grand",
-                  "type": "text"
-                },
-                {
-                  "key": "eventTime",
-                  "value": "10:30 am",
-                  "type": "text"
-                },
-                {
-                  "key": "image",
-                  "type": "file",
-                  "src": [],
-                  "disabled": true
-                }
-              ]
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Sneh Milan 2027 Grand\",\n  \"eventTime\": \"10:30 am\"\n}"
             },
             "url": {
-              "raw": "{{base_url}}events/{{eventId}}"
+              "raw": "{{base_url}}/events/{{eventId}}",
+              "host": ["{{base_url}}"],
+              "path": ["events", "{{eventId}}"]
             }
           }
         },
@@ -1199,17 +843,15 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{bearertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{bearertoken}}", "type": "string" }
               ]
             },
             "method": "DELETE",
             "header": [],
             "url": {
-              "raw": "{{base_url}}events/{{eventId}}"
+              "raw": "{{base_url}}/events/{{eventId}}",
+              "host": ["{{base_url}}"],
+              "path": ["events", "{{eventId}}"]
             }
           }
         },
@@ -1219,24 +861,22 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{usertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{usertoken}}", "type": "string" }
               ]
             },
             "method": "POST",
             "header": [],
             "url": {
-              "raw": "{{base_url}}events/{{eventId}}/attend"
+              "raw": "{{base_url}}/events/{{eventId}}/attend",
+              "host": ["{{base_url}}"],
+              "path": ["events", "{{eventId}}", "attend"]
             }
           }
         }
       ]
     },
     {
-      "name": "08_cloudinary_upload",
+      "name": "07_cloudinary_upload",
       "item": [
         {
           "name": "upload image",
@@ -1244,11 +884,7 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{usertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{usertoken}}", "type": "string" }
               ]
             },
             "method": "POST",
@@ -1256,20 +892,14 @@
             "body": {
               "mode": "formdata",
               "formdata": [
-                {
-                  "key": "image",
-                  "type": "file",
-                  "src": []
-                },
-                {
-                  "key": "folder",
-                  "value": "matwa/uploads",
-                  "type": "text"
-                }
+                { "key": "image", "type": "file", "src": [] },
+                { "key": "folder", "value": "matwa/uploads", "type": "text" }
               ]
             },
             "url": {
-              "raw": "{{base_url}}upload/image"
+              "raw": "{{base_url}}/upload/image",
+              "host": ["{{base_url}}"],
+              "path": ["upload", "image"]
             }
           }
         },
@@ -1279,17 +909,18 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{bearertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{bearertoken}}", "type": "string" }
               ]
             },
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}upload/list?prefix=matwa"
+              "raw": "{{base_url}}/upload/list?prefix=matwa",
+              "host": ["{{base_url}}"],
+              "path": ["upload", "list"],
+              "query": [
+                { "key": "prefix", "value": "matwa" }
+              ]
             }
           }
         },
@@ -1299,26 +930,21 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{usertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{usertoken}}", "type": "string" }
               ]
             },
             "method": "DELETE",
             "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
+              { "key": "Content-Type", "value": "application/json" }
             ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"imageUrl\": \"\",\n  \"publicId\": \"\"\n}"
             },
             "url": {
-              "raw": "{{base_url}}upload/delete"
+              "raw": "{{base_url}}/upload/delete",
+              "host": ["{{base_url}}"],
+              "path": ["upload", "delete"]
             }
           }
         },
@@ -1328,26 +954,21 @@
             "auth": {
               "type": "bearer",
               "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{bearertoken}}",
-                  "type": "string"
-                }
+                { "key": "token", "value": "{{bearertoken}}", "type": "string" }
               ]
             },
             "method": "DELETE",
             "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
+              { "key": "Content-Type", "value": "application/json" }
             ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"images\": []\n}"
             },
             "url": {
-              "raw": "{{base_url}}upload/deleteMany"
+              "raw": "{{base_url}}/upload/deleteMany",
+              "host": ["{{base_url}}"],
+              "path": ["upload", "deleteMany"]
             }
           }
         }

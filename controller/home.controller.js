@@ -9,16 +9,16 @@ export class HomeController {
       const now = new Date();
       now.setHours(0, 0, 0, 0);
 
-      const [approvedUsers, activeFamilyMembers, upcomingEvents] = await Promise.all([
+      const [verifiedUsers, activeFamilyMembers, upcomingEvents] = await Promise.all([
         UserModel.find({
           isDeleted: false,
           isActive: true,
-          approvalStatus: "approved",
+          isMobileVerified: true,
         })
           .select("isAbroad")
           .lean(),
         FamilyMemberModel.find({ isDeleted: false })
-          .populate("userId", "approvalStatus isDeleted")
+          .populate("userId", "isDeleted isMobileVerified")
           .lean(),
         EventModel.find({ isDeleted: false, eventDate: { $gte: now } })
           .sort({ eventDate: 1 })
@@ -27,13 +27,13 @@ export class HomeController {
       ]);
 
       const validFamilyMembers = activeFamilyMembers.filter(
-        (fm) => fm.userId && !fm.userId.isDeleted && fm.userId.approvalStatus === "approved"
+        (fm) => fm.userId && !fm.userId.isDeleted && fm.userId.isMobileVerified
       );
 
-      const totalFamilies = approvedUsers.length;
+      const totalFamilies = verifiedUsers.length;
       const totalMembers = totalFamilies + validFamilyMembers.length;
       const abroadCount =
-        approvedUsers.filter((u) => u.isAbroad).length +
+        verifiedUsers.filter((u) => u.isAbroad).length +
         validFamilyMembers.filter((fm) => fm.isAbroad).length;
 
       const rawNextEvent = upcomingEvents[0] || null;

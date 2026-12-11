@@ -136,4 +136,8 @@ assets/cardlogin/*
 
 # credentials
 credentials/
+firebase-service-account.json
+serviceAccountKey.json
+*-firebase-adminsdk-*.json
+.tmp_*.log
 

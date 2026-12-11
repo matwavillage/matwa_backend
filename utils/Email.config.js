@@ -3,19 +3,25 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
-const emailUser = process.env.EMAIL_USER || "";
-const emailPass = (process.env.EMAIL_PASS || "").replace(/\s+/g, "");
-const appName = process.env.APP_NAME || "Matwa";
-
-const transporter = nodemailer.createTransport({
-  service: "gmail",
-  auth: {
-    user: emailUser,
-    pass: emailPass,
-  },
+const getMailConfig = () => ({
+  emailUser: (process.env.EMAIL_USER || "").trim(),
+  emailPass: (process.env.EMAIL_PASS || "").replace(/\s+/g, "").trim(),
+  appName: process.env.APP_NAME || "Dhameliya Parivar",
 });
 
-const getOtpEmailTemplate = ({ otp, type = "register", name = "" }) => {
+const createTransporter = () => {
+  const { emailUser, emailPass } = getMailConfig();
+  return nodemailer.createTransport({
+    service: "gmail",
+    auth: {
+      user: emailUser,
+      pass: emailPass,
+    },
+  });
+};
+
+const getOtpEmailTemplate = ({ otp, type = "forgot_password", name = "" }) => {
+  const { appName } = getMailConfig();
   const isRegister = type === "register";
   const title = isRegister ? "Verify your email address" : "Reset your password";
   const greeting = name ? `Hello ${name},` : "Hello,";
@@ -76,9 +82,10 @@ const getOtpEmailTemplate = ({ otp, type = "register", name = "" }) => {
   `;
 };
 
-export const sendOtpEmail = async ({ to, otp, type = "register", name = "" }) => {
+export const sendOtpEmail = async ({ to, otp, type = "forgot_password", name = "" }) => {
+  const { emailUser, emailPass, appName } = getMailConfig();
   if (!emailUser || !emailPass) {
-    throw new Error("EMAIL_USER and EMAIL_PASS must be configured to send emails.");
+    throw new Error("EMAIL_USER and EMAIL_PASS must be configured in .env to send emails.");
   }
 
   const isRegister = type === "register";
@@ -87,15 +94,12 @@ export const sendOtpEmail = async ({ to, otp, type = "register", name = "" }) =>
     : `${otp} is your ${appName} password reset code`;
 
   const html = getOtpEmailTemplate({ otp, type, name });
+  const transporter = createTransporter();
 
-  const mailOptions = {
+  return transporter.sendMail({
     from: `"${appName}" <${emailUser}>`,
     to,
     subject,
     html,
-  };
-
-  return transporter.sendMail(mailOptions);
+  });
 };
-
-export default transporter;

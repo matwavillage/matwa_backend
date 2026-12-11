@@ -10,6 +10,15 @@ const OtpSchema = new mongoose.Schema(
       enum: ["register", "forgot_password", null],
       default: null,
     },
+    channel: {
+      type: String,
+      enum: ["mobile", "email", null],
+      default: null,
+    },
+    sessionInfo: {
+      type: String,
+      default: null,
+    },
   },
   { _id: false }
 );
@@ -78,25 +87,6 @@ const UserSchema = new mongoose.Schema(
       enum: ["member", "admin"],
       default: "member",
     },
-    approvalStatus: {
-      type: String,
-      enum: ["pending", "approved", "rejected"],
-      default: "pending",
-    },
-    approvedBy: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      default: null,
-    },
-    approvedAt: {
-      type: Date,
-      default: null,
-    },
-    rejectionReason: {
-      type: String,
-      default: null,
-      trim: true,
-    },
     profileImage: {
       type: String,
       default: "",
@@ -109,6 +99,14 @@ const UserSchema = new mongoose.Schema(
       type: OtpSchema,
       default: () => ({}),
       select: false,
+    },
+    isMobileVerified: {
+      type: Boolean,
+      default: false,
+    },
+    firebaseUid: {
+      type: String,
+      default: null,
     },
     isEmailVerified: {
       type: Boolean,
@@ -140,7 +138,7 @@ const UserSchema = new mongoose.Schema(
   }
 );
 
-UserSchema.index({ role: 1, approvalStatus: 1 });
+UserSchema.index({ role: 1, isDeleted: 1 });
 
 const UserModel = mongoose.model("User", UserSchema);
 

@@ -24,21 +24,22 @@ const indexRouter = express.Router();
 indexRouter.get("/", async (req, res) => {
   try {
     const connectionState = mongoose.connection.readyState;
-    console.log(connectionState)
     if (connectionState === 1) {
-      return sendSuccessResponse(res, "API is running and database is connected! ", {
+      return sendSuccessResponse(res, "API is running and database is connected!", {
         state: "connected",
       });
     }
     return sendErrorResponse(res, 500, "Database not connected", {
-      message: "Database connection is not activec",
+      message: "Database connection is not active",
     });
   } catch (error) {
     return sendErrorResponse(res, 500, "API status error", error);
   }
 });
 
-indexRouter.post("/auth/register", upload.single("profileImage"), AuthController.register);
+indexRouter.post("/auth/register", AuthController.register);
+indexRouter.post("/auth/verify-register-otp", AuthController.verifyRegisterOtp);
+indexRouter.post("/auth/resend-register-otp", AuthController.resendRegisterOtp);
 indexRouter.post("/auth/login", AuthController.login);
 indexRouter.post("/auth/forgot-password", AuthController.forgotPassword);
 indexRouter.post("/auth/verify-otp", AuthController.verifyForgotOtp);
@@ -50,9 +51,6 @@ indexRouter.post("/auth/logout", UserAuth, AuthController.logout);
 
 indexRouter.get("/home", UserAuth, HomeController.getHomeDashboard);
 
-indexRouter.get("/admin/pending-members", UserAuth, adminAuth, AuthController.getPendingMembers);
-indexRouter.patch("/admin/member-approval/:id", UserAuth, adminAuth, AuthController.approveOrRejectMember);
-
 indexRouter.get("/members/me", UserAuth, MemberController.getMyDetails);
 indexRouter.patch("/members/me", UserAuth, upload.single("profileImage"), MemberController.updateMyDetails);
 indexRouter.get("/members", UserAuth, MemberController.getAllMembers);
@@ -62,16 +60,16 @@ indexRouter.patch("/members/:id", UserAuth, adminAuth, upload.single("profileIma
 indexRouter.delete("/members/:id", UserAuth, adminAuth, MemberController.adminDeleteMember);
 
 indexRouter.get("/family/my", UserAuth, FamilyController.getMyFamilyMembers);
-indexRouter.post("/family", UserAuth, upload.single("profileImage"), FamilyController.addFamilyMember);
+indexRouter.post("/family", UserAuth, FamilyController.addFamilyMember);
 indexRouter.get("/family", UserAuth, FamilyController.getAllFamilyMembers);
 indexRouter.get("/family/:id", UserAuth, FamilyController.getFamilyMemberById);
-indexRouter.patch("/family/:id", UserAuth, upload.single("profileImage"), FamilyController.updateFamilyMember);
+indexRouter.patch("/family/:id", UserAuth, FamilyController.updateFamilyMember);
 indexRouter.delete("/family/:id", UserAuth, FamilyController.deleteFamilyMember);
 
 indexRouter.get("/events", UserAuth, EventController.getAllEvents);
 indexRouter.get("/events/:id", UserAuth, EventController.getEventById);
-indexRouter.post("/events", UserAuth, adminAuth, upload.single("image"), EventController.createEvent);
-indexRouter.patch("/events/:id", UserAuth, adminAuth, upload.single("image"), EventController.updateEvent);
+indexRouter.post("/events", UserAuth, adminAuth, EventController.createEvent);
+indexRouter.patch("/events/:id", UserAuth, adminAuth, EventController.updateEvent);
 indexRouter.delete("/events/:id", UserAuth, adminAuth, EventController.deleteEvent);
 indexRouter.post("/events/:id/attend", UserAuth, EventController.toggleAttendEvent);
 

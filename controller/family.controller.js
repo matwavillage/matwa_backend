@@ -1,7 +1,6 @@
 import mongoose from "mongoose";
 import FamilyMemberModel, { FAMILY_RELATIONS } from "../model/familyMember.model.js";
 import UserModel from "../model/user.model.js";
-import { uploadFile, deleteFileFromCloudinary } from "../middleware/imageupload.js";
 import {
   sendSuccessResponse,
   sendCreatedResponse,
@@ -28,7 +27,6 @@ const parseBoolean = (val, fallback = false) => {
 
 export class FamilyController {
   static async addFamilyMember(req, res) {
-    let uploaded = null;
     try {
       const name = (req.body.name || "").trim();
       const relation = (req.body.relation || "").trim();
@@ -68,10 +66,6 @@ export class FamilyController {
         targetUserId = req.body.userId;
       }
 
-      if (req.file) {
-        uploaded = await uploadFile(req.file, "matwa/family");
-      }
-
       const familyMember = await FamilyMemberModel.create({
         userId: targetUserId,
         name,
@@ -84,17 +78,12 @@ export class FamilyController {
         city: (req.body.city || "").trim(),
         country: (req.body.country || "India").trim(),
         isAbroad: parseBoolean(req.body.isAbroad, false),
-        profileImage: uploaded?.url || "",
-        profileImagePublicId: uploaded?.publicId || "",
       });
 
       return sendCreatedResponse(res, "Family member added successfully", {
         familyMember,
       });
     } catch (error) {
-      if (uploaded?.publicId) {
-        await deleteFileFromCloudinary(uploaded.publicId);
-      }
       console.error("Add Family Member Error:", error.message);
       return sendErrorResponse(res, 500, "Failed to add family member", error);
     }
@@ -164,7 +153,6 @@ export class FamilyController {
   }
 
   static async updateFamilyMember(req, res) {
-    let uploaded = null;
     try {
       const { id } = req.params;
       if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -231,24 +219,12 @@ export class FamilyController {
         familyMember.isAbroad = parseBoolean(isAbroad, familyMember.isAbroad);
       }
 
-      if (req.file) {
-        uploaded = await uploadFile(req.file, "matwa/family");
-        if (familyMember.profileImagePublicId) {
-          await deleteFileFromCloudinary(familyMember.profileImagePublicId);
-        }
-        familyMember.profileImage = uploaded.url;
-        familyMember.profileImagePublicId = uploaded.publicId;
-      }
-
       await familyMember.save();
 
       return sendSuccessResponse(res, "Family member updated successfully", {
         familyMember,
       });
     } catch (error) {
-      if (uploaded?.publicId) {
-        await deleteFileFromCloudinary(uploaded.publicId);
-      }
       console.error("Update Family Member Error:", error.message);
       return sendErrorResponse(res, 500, "Failed to update family member", error);
     }
@@ -274,10 +250,6 @@ export class FamilyController {
           res,
           "Access Denied. You can only delete your own family members."
         );
-      }
-
-      if (familyMember.profileImagePublicId) {
-        await deleteFileFromCloudinary(familyMember.profileImagePublicId);
       }
 
       familyMember.isDeleted = true;

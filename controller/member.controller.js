@@ -25,8 +25,8 @@ const formatMember = (user) => ({
   country: user.country || "India",
   isAbroad: Boolean(user.isAbroad),
   role: user.role,
-  approvalStatus: user.approvalStatus,
   profileImage: user.profileImage || "",
+  isMobileVerified: Boolean(user.isMobileVerified),
   isActive: user.isActive,
   createdAt: user.createdAt,
 });
@@ -183,19 +183,19 @@ export class MemberController {
         UserModel.find({
           isDeleted: false,
           isActive: true,
-          approvalStatus: "approved",
+          isMobileVerified: true,
         })
           .select("-password -otp")
           .sort({ fullName: 1 })
           .lean(),
         FamilyMemberModel.find({ isDeleted: false })
-          .populate("userId", "fullName city country isAbroad approvalStatus isDeleted")
+          .populate("userId", "fullName city country isAbroad isDeleted isMobileVerified")
           .sort({ name: 1 })
           .lean(),
       ]);
 
       const activeFamilyMembers = familyMembers.filter(
-        (fm) => fm.userId && !fm.userId.isDeleted && fm.userId.approvalStatus === "approved"
+        (fm) => fm.userId && !fm.userId.isDeleted && fm.userId.isMobileVerified
       );
 
       let combined = [];
@@ -357,9 +357,7 @@ export class MemberController {
         country: (req.body.country || "India").trim(),
         isAbroad: parseBoolean(req.body.isAbroad, false),
         role,
-        approvalStatus: "approved",
-        approvedBy: req.user._id,
-        approvedAt: new Date(),
+        isMobileVerified: true,
         profileImage: uploaded?.url || "",
         profileImagePublicId: uploaded?.publicId || "",
       });
@@ -401,7 +399,6 @@ export class MemberController {
         country,
         isAbroad,
         role,
-        approvalStatus,
         isActive,
         password,
       } = req.body;
@@ -461,14 +458,6 @@ export class MemberController {
       if (isAbroad !== undefined) user.isAbroad = parseBoolean(isAbroad, user.isAbroad);
       if (role !== undefined && ["member", "admin"].includes(String(role).toLowerCase())) {
         user.role = String(role).toLowerCase();
-      }
-      if (
-        approvalStatus !== undefined &&
-        ["pending", "approved", "rejected"].includes(String(approvalStatus).toLowerCase())
-      ) {
-        user.approvalStatus = String(approvalStatus).toLowerCase();
-        user.approvedBy = req.user._id;
-        user.approvedAt = new Date();
       }
       if (isActive !== undefined) {
         user.isActive = parseBoolean(isActive, user.isActive);
