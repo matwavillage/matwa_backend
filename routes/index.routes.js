@@ -73,6 +73,8 @@ indexRouter.patch("/events/:id", UserAuth, adminAuth, EventController.updateEven
 indexRouter.delete("/events/:id", UserAuth, adminAuth, EventController.deleteEvent);
 indexRouter.post("/events/:id/attend", UserAuth, EventController.toggleAttendEvent);
 
+
+
 indexRouter.post("/upload/image", UserAuth, upload.single("image"), async (req, res) => {
   try {
     if (!req.file) {
