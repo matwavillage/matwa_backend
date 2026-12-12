@@ -14,7 +14,7 @@ dotenv.config();
 dns.setServers(["1.1.1.1", "8.8.8.8"]);
 
 const app = express();
-const httpServer = createServer(app);
+// const httpServer = createServer(app);
 
 app.use(
   helmet({
@@ -76,6 +76,6 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 8000;
-httpServer.listen(PORT, () => {
+app.listen(PORT, () => {
   console.log(`Matwa Backend Server is running on port : ${PORT}`);
 });
