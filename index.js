@@ -42,7 +42,7 @@ connectDB(DB_URL).catch((err) => {
 });
 
 app.get("/", (req, res) => {
-  return res.send("<h1>Matwa Backend API is working!</h1>");
+  return res.send("<h1>Matwa Backend API is workisng!</h1>");
 });
 
 app.get("/health", (req, res) => {
