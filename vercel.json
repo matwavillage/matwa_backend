@@ -16,7 +16,7 @@
             "dest": "/index.js"
         },
         {
-            "src": "/api/(.*)",
+            "src": "/routes/(.*)",
             "dest": "/index.js"
         },
         {
