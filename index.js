@@ -11,30 +11,30 @@ import IndexRoute from "./routes/index.routes.js";
 import { sendErrorResponse } from "./utils/Response.utils.js";
 
 dotenv.config();
-dns.setServers(["1.1.1.1", "8.8.8.8"]);
+// dns.setServers(["1.1.1.1", "8.8.8.8"]);
 
 const app = express();
 const httpServer = createServer(app);
 
-app.use(
-  helmet({
-    contentSecurityPolicy: false,
-  })
-);
-app.use(
-  cors({
-    origin: "*",
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "Accept", "Origin", "X-Requested-With"],
-    credentials: true,
-  })
-);
-app.options("/{*path}", cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-app.use(logger("dev"));
-app.use("/public", express.static("public"));
-app.use("/assets", express.static("assets"));
+// app.use(
+//   helmet({
+//     contentSecurityPolicy: false,
+//   })
+// );
+// app.use(
+//   cors({
+//     origin: "*",
+//     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+//     allowedHeaders: ["Content-Type", "Authorization", "Accept", "Origin", "X-Requested-With"],
+//     credentials: true,
+//   })
+// );
+// app.options("/{*path}", cors());
+// app.use(express.json());
+// app.use(express.urlencoded({ extended: true }));
+// app.use(logger("dev"));
+// app.use("/public", express.static("public"));
+// app.use("/assets", express.static("assets"));
 
 const DB_URL = process.env.MONGO_URL || process.env.DB_URL;
 connectDB(DB_URL).catch((err) => {
